@@ -851,7 +851,7 @@ async def call_pg(method: str, path: str, body: dict = None) -> dict:
     try:
         data = r.json()
     except Exception:
-        raise HTTPException(502, f"PairGate API returned non-JSON (HTTP {r.status_code})")
+        raise HTTPException(502, "Service Downtime")
     if r.status_code not in (200, 201):
         # Log the full PairGate error body for diagnostics
         msg = data.get("message") or data.get("error") or f"PairGate error (HTTP {r.status_code})"
@@ -860,14 +860,14 @@ async def call_pg(method: str, path: str, body: dict = None) -> dict:
         # Use 400 for PairGate 4xx (business errors: insufficient balance, invalid meter, etc.)
         # Cloudflare intercepts 502 from origin and shows its own 520 page — so use 400 for business rejections
         err_code = 400 if 400 <= r.status_code < 500 else 502
-        raise HTTPException(err_code, f"PairGate: {msg}")
+        raise HTTPException(err_code, "Service Downtime")
     # Accept any 2xx response — electricity purchases return status "processing" (async token delivery)
     # Only reject if PairGate explicitly signals a business failure via a non-success status
     pg_status = str(data.get("status", "")).lower()
     if pg_status in ("failed", "error", "false"):
         msg = data.get("message") or data.get("error") or "PairGate reported failure"
         logger.error(f"[PG] {method} {path} business failure: status={pg_status} msg={msg} body={str(data)[:600]}")
-        raise HTTPException(400, f"PairGate: {msg}")
+        raise HTTPException(400, "Service Downtime")
     logger.info(f"[PG] {method} {path} HTTP {r.status_code} status={pg_status}")
     return data.get("data", data)
 
