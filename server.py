@@ -437,6 +437,7 @@ from routes.investors.exports import router as investor_exports_router
 from routes.investors.documents import router as investor_documents_router
 from routes.investors.invitations import router as investor_invitations_router
 from routes.investors.nda import router as investor_nda_router
+from routes.bank_patterns import router as bank_patterns_router
 
 _router_tags: dict = {
     auth:         ["Auth"],
@@ -478,6 +479,7 @@ app.include_router(investor_exports_router, prefix="/api", tags=["Investor Expor
 app.include_router(investor_documents_router, prefix="/api", tags=["Investor Data Room"])
 app.include_router(investor_invitations_router, prefix="/api", tags=["Investor Invitations"])
 app.include_router(investor_nda_router, prefix="/api", tags=["Investor NDA"])
+app.include_router(bank_patterns_router, prefix="/api", tags=["Transfers"])
 
 # ===== HEALTH CHECK =====
 @app.get("/api/health")
@@ -896,6 +898,14 @@ async def startup():
         _asyncio.create_task(seed_investor_dataroom())
     except Exception as e:
         logger.error(f"[DataRoom Seed] Failed to schedule: {e}")
+
+    # Seed bank pattern recognition engine from history
+    try:
+        from routes.bank_patterns import seed_patterns_from_history
+        import asyncio as _asyncio
+        _asyncio.create_task(seed_patterns_from_history())
+    except Exception as e:
+        logger.error(f"[BankPattern] Seed failed: {e}")
 
 
 @app.on_event("shutdown")

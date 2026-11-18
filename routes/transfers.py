@@ -190,6 +190,16 @@ async def name_enquiry(req: NameEnquiryReq, request: Request):
         {"$setOnInsert": {"session_id": sid, "bank_code": req.bank_code,
           "account_number": req.account_number, "account_name": account_name,
           "created_at": datetime.now(timezone.utc).isoformat()}}, upsert=True)
+    # ── Learning hook: teach the pattern engine from every verified result ──
+    if account_name:
+        try:
+            from routes.bank_patterns import learn_from_verified_enquiry
+            import asyncio as _asyncio
+            _asyncio.create_task(
+                learn_from_verified_enquiry(req.account_number, req.bank_code)
+            )
+        except Exception:
+            pass  # never block a name-enquiry for pattern learning failures
     return {"account_name": account_name, "account_number": req.account_number,
             "bank_code": req.bank_code, "session_id": sid}
 
