@@ -573,7 +573,7 @@ async def fund_betting_wallet(req: BettingReq, request: Request):
 # ===== KYC TIER (legacy BVN/NIN tier tracking) =====
 
 @router.get("/transfers/daily-usage")
-async def get_daily_transfer_usage(request: Request):
+async def vas_get_daily_transfer_usage(request: Request):
     """Returns the user's daily transfer totals and their tier limits."""
     user = await get_current_user(request)
     uid = user["_id"]
@@ -598,7 +598,7 @@ async def get_daily_transfer_usage(request: Request):
     }
 
 @router.get("/transfers/fee-preview")
-async def preview_transfer_fee(amount: float, request: Request):
+async def vas_preview_transfer_fee(amount: float, request: Request):
     """User-facing fee preview for transfer confirmation screen."""
     await get_current_user(request)
     bompay_fee = await calculate_fee("TRANSFER", amount)

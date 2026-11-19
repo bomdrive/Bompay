@@ -86,7 +86,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 @router.get("/health")
-async def health():
+async def auth_service_health():
     return {"status": "ok", "service": "bompay-api"}
 
 # ===== AUTH ROUTES =====

@@ -1719,7 +1719,7 @@ async def preview_fee(service: str, amount: float, request: Request):
     return {"service": service.upper(), "amount": amount, "fee": fee, "total": amount + fee}
 
 @router.get("/transfers/daily-usage")
-async def get_daily_transfer_usage(request: Request):
+async def admin_proxy_get_daily_transfer_usage(request: Request):
     """Returns the user's daily transfer totals and their tier limits."""
     user = await get_current_user(request)
     uid = user["_id"]
@@ -1744,7 +1744,7 @@ async def get_daily_transfer_usage(request: Request):
     }
 
 @router.get("/transfers/fee-preview")
-async def preview_transfer_fee(amount: float, request: Request):
+async def admin_proxy_preview_transfer_fee(amount: float, request: Request):
     """User-facing fee preview for transfer confirmation screen."""
     await get_current_user(request)
     bompay_fee = await calculate_fee("TRANSFER", amount)
@@ -1755,14 +1755,14 @@ async def preview_transfer_fee(amount: float, request: Request):
 
 # ===== CDH PLANS & VALIDATION =====
 @router.get("/vas/plans")
-async def get_vas_plans(plan_type: str = "data"):
+async def admin_proxy_get_vas_plans(plan_type: str = "data"):
     """Return CDH verified data or cable plans."""
     if plan_type == "cable":
         return {"plans": CDH_CABLE_PLANS}
     return {"plans": CDH_DATA_PLANS}
 
 @router.post("/vas/cable-validate")
-async def cable_validate(req: CableValidateReq, request: Request):
+async def admin_proxy_cable_validate(req: CableValidateReq, request: Request):
     """Validate a cable TV smartcard and return subscriber name/details."""
     await get_current_user(request)
     provider_map = {"DSTV": "dstv", "GOTV": "gotv", "STARTIMES": "startimes"}
@@ -1839,7 +1839,7 @@ async def cable_validate(req: CableValidateReq, request: Request):
             "provider": req.provider, "note": "Could not verify — check number carefully before paying"}
 
 @router.post("/vas/meter-validate")
-async def meter_validate(req: MeterValidateReq, request: Request):
+async def admin_proxy_meter_validate(req: MeterValidateReq, request: Request):
     """Validate electricity meter number."""
     await get_current_user(request)
     disco_id = CDH_ELECTRICITY_DISCO_IDS.get(req.disco.upper(), 1)
@@ -2691,7 +2691,7 @@ async def sweep_charge_account_to_master(category: str, request: Request):
             "master_name": master_name, "txn_id": txn_id}
 
 @router.post("/cron/retry-fee-sweeps")
-async def cron_retry_fee_sweeps(request: Request):
+async def admin_proxy_cron_retry_fee_sweeps(request: Request):
     """Cron: retry pending fee sweeps (up to 5 attempts each)."""
     MAX_RETRIES = 5
     now = datetime.now(timezone.utc)
@@ -3501,7 +3501,7 @@ async def update_admin_staff(staff_id: str, body: AdminStaffReq, request: Reques
 
 # ===== PROMOTIONS =====
 @router.get("/promotions")
-async def get_promotions():
+async def admin_proxy_get_promotions():
     """Public endpoint — returns active promotions sorted by order."""
     promos = await db.promotions.find({"is_active": True}, {"_id": 1, "title": 1, "subtitle": 1,
         "image_url": 1, "bg_color": 1, "text_color": 1, "action_url": 1, "button_label": 1,
@@ -3509,7 +3509,7 @@ async def get_promotions():
     return {"promotions": [{"id": str(p["_id"]), **{k: v for k, v in p.items() if k != "_id"}} for p in promos]}
 
 @router.get("/admin/promotions")
-async def admin_get_promotions(request: Request):
+async def admin_proxy_list_promotions(request: Request):
     await get_admin_user(request)
     promos = await db.promotions.find({}, {"_id": 1, "title": 1, "subtitle": 1, "image_url": 1,
         "bg_color": 1, "text_color": 1, "action_url": 1, "button_label": 1,
@@ -3517,7 +3517,7 @@ async def admin_get_promotions(request: Request):
     return {"promotions": [{"id": str(p["_id"]), **{k: v for k, v in p.items() if k != "_id"}} for p in promos]}
 
 @router.post("/admin/promotions")
-async def admin_create_promotion(req: PromotionReq, request: Request):
+async def admin_proxy_create_promotion(req: PromotionReq, request: Request):
     await get_admin_user(request)
     doc = {
         "title": req.title.strip(),
@@ -3538,7 +3538,7 @@ async def admin_create_promotion(req: PromotionReq, request: Request):
             "is_active": doc["is_active"], "sort_order": doc["sort_order"], "created_at": doc["created_at"]}
 
 @router.put("/admin/promotions/{promo_id}")
-async def admin_update_promotion(promo_id: str, req: PromotionReq, request: Request):
+async def admin_proxy_update_promotion(promo_id: str, req: PromotionReq, request: Request):
     await get_admin_user(request)
     await db.promotions.update_one({"_id": ObjectId(promo_id)}, {"$set": {
         "title": req.title.strip(),
@@ -3555,7 +3555,7 @@ async def admin_update_promotion(promo_id: str, req: PromotionReq, request: Requ
     return {"message": "Promotion updated"}
 
 @router.delete("/admin/promotions/{promo_id}")
-async def admin_delete_promotion(promo_id: str, request: Request):
+async def admin_proxy_delete_promotion(promo_id: str, request: Request):
     await get_admin_user(request)
     await db.promotions.delete_one({"_id": ObjectId(promo_id)})
     return {"message": "Promotion deleted"}
@@ -3627,7 +3627,7 @@ async def save_paystack_settings(request: Request):
 
 # ── Paystack: User — get public key ───────────────────────────────
 @router.get("/wallet/paystack/public-key")
-async def paystack_public_key(request: Request):
+async def admin_proxy_paystack_public_key(request: Request):
     await get_current_user(request)
     doc = await db.admin_settings.find_one({"key": "paystack"})
     return {
@@ -3637,7 +3637,7 @@ async def paystack_public_key(request: Request):
 
 # ── Paystack: User — initialize transaction ────────────────────────
 @router.post("/wallet/paystack/init")
-async def paystack_init(request: Request):
+async def admin_proxy_paystack_init(request: Request):
     user = await get_current_user(request)
     body = await request.json()
     amount = float(body.get("amount", 100))
@@ -3664,7 +3664,7 @@ async def paystack_init(request: Request):
 
 # ── Paystack: User — verify payment + store card token ────────────
 @router.post("/wallet/paystack/verify")
-async def paystack_verify(request: Request):
+async def admin_proxy_paystack_verify(request: Request):
     user = await get_current_user(request)
     uid = str(user["_id"])
     body = await request.json()
@@ -3724,7 +3724,7 @@ async def paystack_verify(request: Request):
 
 # ── Paystack: User — list saved cards ─────────────────────────────
 @router.get("/wallet/saved-cards")
-async def get_saved_cards(request: Request):
+async def admin_proxy_get_saved_cards(request: Request):
     user = await get_current_user(request)
     uid = str(user["_id"])
     cards = await db.saved_cards.find({"user_id": uid}).sort("added_at", -1).to_list(20)
@@ -3737,7 +3737,7 @@ async def get_saved_cards(request: Request):
 
 # ── Paystack: User — delete saved card ────────────────────────────
 @router.delete("/wallet/saved-cards/{card_id}")
-async def delete_saved_card(card_id: str, request: Request):
+async def admin_proxy_delete_saved_card(card_id: str, request: Request):
     user = await get_current_user(request)
     uid = str(user["_id"])
     try:
@@ -3748,7 +3748,7 @@ async def delete_saved_card(card_id: str, request: Request):
 
 # ── Paystack: User — charge saved card to fund wallet ─────────────
 @router.post("/wallet/paystack/charge-card")
-async def paystack_charge_card(request: Request):
+async def admin_proxy_paystack_charge_card(request: Request):
     user = await get_current_user(request)
     uid = str(user["_id"])
     body = await request.json()
