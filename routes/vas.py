@@ -164,7 +164,12 @@ async def buy_airtime(req: AirtimeReq, request: Request):
         "Airtime Purchased", f"₦{req.amount:,.0f} {req.network} airtime → {req.phone_number}", pts,
         sms_event_type="AIRTIME",
         sms_meta={"amount": req.amount, "network": req.network, "phone": req.phone_number, "ref": txn_id})
-    asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
+    # Only sweep user SH → VAS bucket when BOMPAY's reseller paid the telecom (CDH/PG/Strowallet).
+    # For SAFEHAVEN (primary or fallback), SH already debited the user's account directly — sweeping
+    # again would cause a double debit.
+    sh_was_used = (provider == "SAFEHAVEN") or fallback_used
+    if not sh_was_used:
+        asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
     asyncio.create_task(send_event_notification(user["_id"], "AIRTIME", {
         "amount": req.amount, "network": req.network, "phone": req.phone_number, "ref": txn_id
     }))
@@ -253,7 +258,10 @@ async def buy_data(req: DataReq, request: Request):
         "Data Purchased", f"₦{req.amount:,.0f} data bundle → {req.phone_number}", pts,
         sms_event_type="DATA",
         sms_meta={"amount": req.amount, "network": req.network, "phone": req.phone_number, "plan": req.plan_id, "ref": txn_id})
-    asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
+    # Only sweep when BOMPAY's reseller paid the telecom (not Safe Haven direct debit)
+    sh_was_used = (provider == "SAFEHAVEN") or fallback_used
+    if not sh_was_used:
+        asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
     asyncio.create_task(send_event_notification(user["_id"], "DATA", {
         "amount": req.amount, "network": req.network, "phone": req.phone_number,
         "plan": req.plan_id, "ref": txn_id
@@ -350,7 +358,9 @@ async def pay_cable(req: CableReq, request: Request):
         "Cable TV Renewed", f"{req.provider} subscription renewed for {req.smartcard_number}",
         sms_event_type="CABLE",
         sms_meta={"plan": req.package_id, "smartcard": req.smartcard_number, "ref": txn_id})
-    asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
+    # Only sweep when BOMPAY's reseller paid the provider (not Safe Haven direct debit)
+    if svc_provider != "SAFEHAVEN":
+        asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
     asyncio.create_task(send_event_notification(user["_id"], "CABLE", {
         "plan": req.package_id, "smartcard": req.smartcard_number, "ref": txn_id
     }))
@@ -460,7 +470,10 @@ async def pay_electricity(req: ElectricityReq, request: Request):
         "Electricity Purchased", f"Token: {token} | Units: {units}",
         sms_event_type="ELECTRICITY",
         sms_meta={"token": token, "units": units, "meter": req.meter_number, "disco": req.disco, "ref": txn_id})
-    asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
+    # Only sweep when BOMPAY's reseller paid the DISCO (not Safe Haven direct debit or SH fallback)
+    sh_was_used = (svc_provider == "SAFEHAVEN") or fallback_used
+    if not sh_was_used:
+        asyncio.create_task(_vas_sweep_to_bucket_bg(user["_id"], amt, txn_id))
     asyncio.create_task(send_event_notification(user["_id"], "ELECTRICITY", {
         "token": token, "units": units, "meter": req.meter_number
     }))

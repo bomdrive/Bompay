@@ -863,10 +863,15 @@ async def get_vas_provider() -> str:
 
 async def get_service_provider(service: str) -> str:
     """Return the provider configured for a specific service.
-    TRANSFER defaults to SAFEHAVEN; VAS services default to CDH."""
+    TRANSFER defaults to SAFEHAVEN; VAS services default to CHEAPDATAHUB.
+    Normalises legacy 'CDH' stored by per-service routing admin → 'CHEAPDATAHUB'."""
     doc = await db.vas_routing.find_one({"service": service.upper()})
     if doc and doc.get("provider"):
-        return doc["provider"].upper()
+        prov = doc["provider"].upper()
+        # Normalise: admin stores "CDH", VAS handlers check "CHEAPDATAHUB"
+        if prov == "CDH":
+            prov = "CHEAPDATAHUB"
+        return prov
     if service.upper() == "TRANSFER":
         return "SAFEHAVEN"
     return await get_vas_provider()

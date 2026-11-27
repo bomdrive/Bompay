@@ -5962,3 +5962,72 @@ async def admin_run_merchant_sms_billing(request: Request, bg: BackgroundTasks):
     run_id = f"MSMSBRUN_{_sec.token_hex(6).upper()}"
     bg.add_task(_run_merchant_sms_billing, run_id)
     return {"message": "Merchant SMS billing run started", "run_id": run_id}
+
+
+# ── Admin Manual Wallet Credit (for refunds / over-debit corrections) ─────────
+class ManualCreditReq(BaseModel):
+    account_number: str
+    amount_naira: float   # positive = credit, negative NOT allowed
+    reason: str
+
+@router.post("/admin/wallet/manual-credit")
+async def admin_manual_wallet_credit(req: ManualCreditReq, request: Request):
+    """Issue an administrative wallet credit (e.g. refund a double-debit).
+    Debits nothing — purely adds balance on the BOMPAY shadow ledger.
+    Admin-only. All adjustments are audit-logged."""
+    admin = await get_admin_user(request)
+    if req.amount_naira <= 0:
+        raise HTTPException(400, "amount_naira must be positive")
+    if req.amount_naira > 100_000:
+        raise HTTPException(400, "Single manual credit capped at ₦100,000 — split if needed")
+
+    # Find user by account number
+    wallet = await db.wallets.find_one({"account_number": req.account_number})
+    if not wallet:
+        raise HTTPException(404, f"No wallet found for account {req.account_number}")
+    user_id = str(wallet["user_id"])
+
+    amount_kobo = int(req.amount_naira * 100)
+    txn_id = f"ADJ_{uuid.uuid4().hex[:12].upper()}"
+
+    # Create audit transaction record
+    await db.transactions.insert_one({
+        "transaction_id": txn_id,
+        "user_id": user_id,
+        "type": "ADMIN_CREDIT",
+        "amount": amount_kobo,
+        "status": "COMPLETED",
+        "description": f"Admin adjustment: {req.reason}",
+        "admin_actor": admin.get("email", "admin"),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    })
+
+    # Apply shadow credit
+    await db.wallets.update_one(
+        {"user_id": user_id},
+        {"$inc": {"available_balance": amount_kobo, "ledger_balance": amount_kobo}},
+    )
+
+    # Notify user
+    try:
+        await notify(user_id,
+            "Wallet Credit",
+            f"₦{req.amount_naira:,.2f} has been credited to your wallet. Ref: {txn_id}. {req.reason}",
+            "success")
+    except Exception:
+        pass
+
+    # Audit log
+    await audit(str(admin.get("_id", "admin")), "ADMIN_MANUAL_CREDIT", "wallet",
+        {"account_number": req.account_number, "amount_naira": req.amount_naira, "reason": req.reason, "txn_id": txn_id})
+
+    new_wallet = await db.wallets.find_one({"user_id": user_id})
+    new_balance = (new_wallet or {}).get("available_balance", 0) / 100
+
+    return {
+        "status": "success",
+        "message": f"₦{req.amount_naira:,.2f} credited to account {req.account_number}",
+        "transaction_id": txn_id,
+        "new_balance_naira": round(new_balance, 2),
+    }
